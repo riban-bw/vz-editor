@@ -668,10 +668,19 @@ async function engineAssets() {
 }
 function soundStart() {                          // on the first click or key (browsers start audio only then)
     if (SND.starting || !S.sound) return SND.starting;
+    // The context is made and resumed here, before any await: Safari lets audio start only within the click or key
+    // itself, and a context made later stays suspended and silent.
+    try {
+        SND.ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });       // the engine's rate
+        SND.ctx.resume().catch(() => {});
+    } catch (err) {
+        S.sound = false; $("sound").checked = false; soundState();
+        status("The built-in sound could not start: " + err.message, true);
+        return null;
+    }
     SND.starting = (async () => {
         try {
             const a = await engineAssets();
-            SND.ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });   // the engine's rate
             // (a data: URL: a page opened from disk has no origin, and Chrome then refuses a blob: worklet)
             await SND.ctx.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent(a.worklet));
             SND.node = new AudioWorkletNode(SND.ctx, "vz-engine", { numberOfInputs: 0, outputChannelCount: [2] });
@@ -686,6 +695,7 @@ function soundStart() {                          // on the first click or key (b
             SND.queue.splice(0).forEach((m) => SND.node.port.postMessage(m));
             soundState();
         } catch (err) {
+            SND.ctx.close().catch(() => {}); SND.ctx = null;
             S.sound = false; $("sound").checked = false; soundState();
             status("The built-in sound could not start: " + err.message, true);
         }
@@ -715,8 +725,12 @@ $("sound").addEventListener("change", (e) => {
     soundState(); persist();
 });
 $("vol").addEventListener("input", (e) => { S.vol = +e.target.value; setVolume(); persist(); });
-document.addEventListener("pointerdown", () => soundStart(), { capture: true });
-document.addEventListener("keydown", () => soundStart(), { capture: true });
+function soundWake() {                           // every click or key: start the sound, or resume it if the
+    soundStart();                                // browser left it suspended (started from MIDI IN, or iOS interrupted it)
+    if (S.sound && SND.ctx && SND.ctx.state !== "running") SND.ctx.resume().catch(() => {});
+}
+document.addEventListener("pointerdown", soundWake, { capture: true });
+document.addEventListener("keydown", soundWake, { capture: true });
 
 // ---- kept in the browser between visits ---------------------------------------------------------------------------------
 const b64 = (a) => btoa(String.fromCharCode(...a));

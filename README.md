@@ -13,8 +13,8 @@ It works with:
 
 ## Use it
 
-**[Open VZ Editor](https://riban-bw.github.io/vz-editor/)** in **Chrome, Edge or Opera**. That is all: it runs in
-the page, with nothing to install.
+**[Open VZ Editor](https://riban-bw.github.io/vz-editor/)** in **Chrome, Edge, Opera or Firefox**. That is all: it
+runs in the page, with nothing to install. Safari runs it too, but without MIDI (see below).
 
 To use it offline, download **[`VZ-1-editor.html`](VZ-1-editor.html)** and open it: double-click it, or drag it onto
 the browser. It is the same page in one self-contained file, so it needs no server and no internet. You can copy it
@@ -23,8 +23,10 @@ anywhere. The browser keeps the online page's library and settings apart from th
 When the browser asks to let the page "control and reprogram your MIDI devices", allow it. That is Web MIDI with
 System Exclusive. Without it the editor still works with files.
 
-Firefox gives Web MIDI only through a site permission add-on, which it may offer for the online page; a page opened
-from disk cannot have one. Safari has no Web MIDI.
+Firefox (108 or newer) gives Web MIDI only through a site permission add-on: when the online page asks for MIDI,
+Firefox offers to install one for it. A page opened from disk cannot have one, so in Firefox use the online page for
+MIDI. Safari has no Web MIDI at all, and neither has any browser on an iPhone or iPad. There the editor, files,
+library and built-in sound all work, but it cannot talk to a synth.
 
 ## Connect
 
