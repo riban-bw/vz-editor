@@ -1,0 +1,50 @@
+# VZ Editor online: on every push to main, the tests, then VZ-1-editor.html published on GitHub Pages as
+# https://riban-bw.github.io/vz-editor/ (the same self-contained page as the download).
+#
+# Once, in the repository: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Tests (the page must be what the sources build)
+        run: npm test
+
+      - name: The site
+        run: |
+          mkdir -p _site
+          cp VZ-1-editor.html _site/index.html
+          cp VZ-1-editor.html _site/VZ-1-editor.html
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

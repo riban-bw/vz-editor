@@ -13,15 +13,18 @@ It works with:
 
 ## Use it
 
-Download **[`VZ-1-editor.html`](VZ-1-editor.html)** and open it in **Chrome, Edge or Opera**: double-click it, or
-drag it onto the browser. It is one self-contained file, so there is no server, nothing to install and no internet
-needed. You can copy it anywhere.
+**[Open VZ Editor](https://riban-bw.github.io/vz-editor/)** in **Chrome, Edge or Opera**. That is all: it runs in
+the page, with nothing to install.
+
+To use it offline, download **[`VZ-1-editor.html`](VZ-1-editor.html)** and open it: double-click it, or drag it onto
+the browser. It is the same page in one self-contained file, so it needs no server and no internet. You can copy it
+anywhere. The browser keeps the online page's library and settings apart from the downloaded file's.
 
 When the browser asks to let the page "control and reprogram your MIDI devices", allow it. That is Web MIDI with
 System Exclusive. Without it the editor still works with files.
 
-Firefox gives Web MIDI only to websites that install a permission add-on, which a page opened from disk cannot do.
-Safari has no Web MIDI.
+Firefox gives Web MIDI only through a site permission add-on, which it may offer for the online page; a page opened
+from disk cannot have one. Safari has no Web MIDI.
 
 ## Connect
 
@@ -146,6 +149,8 @@ To also check real dumps: `node test/editor_test.mjs <folder of .syx memories>` 
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on every push and pull request. It also rebuilds the
 engine with the runner's clang and tests that build, and keeps the page as an artifact of the run.
+`.github/workflows/pages.yml` tests each push to `main` and publishes `VZ-1-editor.html` as the online page (GitHub
+Pages, with Settings -> Pages -> Source set to GitHub Actions).
 
 While working on `src/`, serve the repository and open the sources directly. Browsers only load separate module files
 from a server; the built page has everything inline, so it doesn't need one.
