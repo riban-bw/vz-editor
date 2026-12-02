@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The built-in sound: the FM-1 VZ-1 firmware's engine (engine/vz_engine.wasm) in an AudioWorklet. app.js sends it the
+// The built-in sound: the VZ-riban firmware's engine (engine/vz_engine.wasm) in an AudioWorklet. app.js sends it the
 // module's bytes, then the voice being edited and the notes; it renders 128 frames at a time (the engine's 44.1 kHz:
 // app.js asks the AudioContext for that rate).
 class VZEngine extends AudioWorkletProcessor {

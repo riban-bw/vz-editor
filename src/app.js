@@ -473,7 +473,7 @@ function renderActions() {
             h("button", { onclick: () => download([isOp ? vz.opMsg(S.op, S.ch) : vz.voiceMsg(S.voice, S.ch)], fileName(isOp ? O.name.get(S.op) : V.name.get(S.voice), what.toLowerCase())) }, "SAVE .SYX"),
             h("span", { class: "sep" }),
             h("button", { onclick: () => sendNow(isOp ? "op" : "voice") }, "SEND " + what),
-            h("button", { onclick: () => request(isOp ? "op" : "voice"), title: "Ask the synth for its " + what.toLowerCase() + " (the FM-1 VZ-1 firmware answers; a Casio VZ-1 may not: send from its panel)" }, "GET " + what),
+            h("button", { onclick: () => request(isOp ? "op" : "voice"), title: "Ask the synth for its " + what.toLowerCase() + " (the VZ-riban firmware answers; a Casio VZ-1 may not: send from its panel)" }, "GET " + what),
         ]].flat(Infinity).filter(Boolean));
     updateActions();
 }

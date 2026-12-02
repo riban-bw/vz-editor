@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The VZ-1's data, with the same encodings as the FM-1 VZ-1 firmware (riban-bw/fm-1_vz-1: docs/VZ1-DATA.md,
+// The VZ-1's data, with the same encodings as the VZ-riban firmware (riban-bw/VZ-riban: docs/VZ1-DATA.md,
 // firmware/src/vz_ui.h prm_get / prm_set): a voice (336 bytes), an operation (100 bytes), their parameters as the VZ-1
 // shows them, and Casio's System Exclusive (firmware/src/vz_sysex.h). No DOM here: app.js draws the editor,
 // test/editor_test.mjs checks this file under Node.

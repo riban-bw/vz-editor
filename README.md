@@ -7,7 +7,7 @@ are editing with no synth connected.
 
 It works with:
 
-* the [FM-1 VZ-1 firmware](https://github.com/riban-bw/fm-1_vz-1), which turns an M-VAVE FM-1 into a VZ-1;
+* the [VZ-riban firmware](https://github.com/riban-bw/VZ-riban), which turns an M-VAVE FM-1 into a VZ-1 compatible synth;
 * that firmware as an FM1VST core in FM1Player on Zynthian;
 * a Casio VZ-1, VZ-10M or VZ-8M, as far as Casio's SysEx format goes (see [Limits](#limits)).
 
@@ -42,7 +42,7 @@ A W S E D F T G Y H U J K.
 ## Built-in sound
 
 With **SOUND** on (beside the test keyboard), the page plays the voice being edited through the computer's speakers.
-It is the [FM-1 VZ-1 firmware](https://github.com/riban-bw/fm-1_vz-1)'s own sound engine, compiled to WebAssembly and
+It is the [VZ-riban firmware](https://github.com/riban-bw/VZ-riban)'s own sound engine, compiled to WebAssembly and
 running inside the page, so it sounds as the FM-1 does: 16 notes at 44.1 kHz. Every edit is heard at once, including
 on notes that are already sounding.
 
@@ -95,7 +95,7 @@ settings between visits.
 ## Limits
 
 * The system settings (MENU 3) and the MULTI CHANNEL areas have no SysEx message, so they stay on the synth.
-* **GET** uses request codes that the FM-1 VZ-1 firmware answers. Casio's own request codes are not known here, so on
+* **GET** uses request codes that the VZ-riban firmware answers. Casio's own request codes are not known here, so on
   a real VZ-1 send the voice or operation from its panel instead.
 * A Casio VZ-1 must be waiting in MENU 3-02 LOAD / MIDI before you send it a memory.
 * The order of the nine KEY ASSIGN options and the shapes of the velocity curves are estimates, the same ones the
@@ -111,11 +111,11 @@ src/app.js                  the editor: pages, graphs, files, MIDI, the test key
 src/vz.js                   the data model and SysEx codec (no DOM)
 src/init.js                 the INIT voice and operation
 src/worklet.js              the AudioWorklet that runs the sound engine
-engine/vz_engine.h, vz_tables.h   the FM-1 VZ-1 firmware's sound engine (copied by update.sh; SOURCE says from where)
+engine/vz_engine.h, vz_tables.h   the VZ-riban firmware's sound engine (copied by update.sh; SOURCE says from where)
 engine/vz_wasm.c            the engine's WebAssembly interface: load a voice, notes, sustain, bend, render
 engine/vz_engine.wasm       the built engine (committed, so the page builds without a C compiler)
 engine/build.sh             vz_wasm.c -> vz_engine.wasm
-engine/update.sh            takes a newer engine from a fm-1_vz-1 checkout and rebuilds vz_engine.wasm
+engine/update.sh            takes a newer engine from a VZ-riban checkout and rebuilds vz_engine.wasm
 engine/native.c             the same engine built natively, for the tests to compare against
 build.py                    src/ + engine/vz_engine.wasm -> VZ-1-editor.html (everything inline)
 test/editor_test.mjs        tests for vz.js
@@ -161,5 +161,5 @@ python3 -m http.server 8000            # then http://localhost:8000/src/
 
 ## License
 
-GPL-3.0-only: see [LICENSE](LICENSE). The sound engine in `engine/` is from the FM-1 VZ-1 firmware, under the same
+GPL-3.0-only: see [LICENSE](LICENSE). The sound engine in `engine/` is from the VZ-riban firmware, under the same
 license.

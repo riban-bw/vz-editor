@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The FM-1 VZ-1 firmware's sound engine (vz_engine.h, vz_tables.h: copied from riban-bw/fm-1_vz-1 by update.sh) as a
+/* The VZ-riban firmware's sound engine (vz_engine.h, vz_tables.h: copied from riban-bw/VZ-riban by update.sh) as a
  * WebAssembly module for the editor's built-in sound: one part playing the voice being edited, 16 notes, 44.1 kHz,
  * as the firmware plays NORMAL mode (its voice stealing and its soft limiter). No C library: built by build.sh.
  *
