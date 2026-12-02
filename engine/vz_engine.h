@@ -429,7 +429,7 @@ static int vz_voice_block(vz_voice_t *v)
         att = ((127 << 8) - (v->env[m].lvl >> 8)) + ((int32_t)x->depth_att << 8) + v->kf_att[m] + v->vel_att[m] +
               ((int32_t)p->total_att << 8);
         if (x->amp_sens) {
-            att += (int32_t)(((uint32_t)trem_u >> 12) * x->amp_sens) >> 3;   /* sens 7, depth 127: ~ -18 dB  CAL */
+            att += (int32_t)((((uint32_t)trem_u >> 12) * x->amp_sens * 7u) >> 3);   /* Q8: sens 7, depth 127: ~ -18 dB  CAL */
             att -= pt->bias_q8 * x->amp_sens / 7;
         }
         lin = vz_att_lin(att);
@@ -472,6 +472,9 @@ static void vz_render(int32_t *out, uint32_t n)
             if (!vz_voice_block(v)) { v->active = 0; break; }
             for (l = 0; l < 8u; l++)
                 if (v->amp[l] || v->damp[l]) mods |= 1u << l;
+                else v->ph[l] += v->inc[l] * VZ_BLOCK;     /* a silent module's phase runs on too, as the VZ's
+                                                              counters do: else where a modulator and its carrier
+                                                              stand would hang on when each became audible */
             if (!mods) continue;
             for (i = 0; i < VZ_BLOCK; i++) {
                 int32_t x = 0, sum = 0;
