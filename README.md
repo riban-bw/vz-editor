@@ -1,6 +1,6 @@
 # VZ Editor
 
-A voice and operation editor for the **Casio VZ-1 / VZ-10M** in a single web page. It edits every MENU 1 (voice) and
+A voice and operation editor for the **Casio VZ-1 / VZ-10M / VZ-8M** in a single web page. It edits every MENU 1 (voice) and
 MENU 2 (operation) parameter, keeps a library of 64 voices and 64 operations, reads and writes `.syx` files, and
 talks to the synth over MIDI System Exclusive. It also has a VZ sound engine built in, so you can hear the voice you
 are editing with no synth connected.
@@ -9,7 +9,7 @@ It works with:
 
 * the [FM-1 VZ-1 firmware](https://github.com/riban-bw/fm-1_vz-1), which turns an M-VAVE FM-1 into a VZ-1;
 * that firmware as an FM1VST core in FM1Player on Zynthian;
-* a Casio VZ-1 or VZ-10M, as far as Casio's SysEx format goes (see [Limits](#limits)).
+* a Casio VZ-1, VZ-10M or VZ-8M, as far as Casio's SysEx format goes (see [Limits](#limits)).
 
 ## Use it
 
