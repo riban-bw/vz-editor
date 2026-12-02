@@ -111,6 +111,9 @@ table.ctlmap td input[type=number] { width: 3.8em; }
 .kbdbar input[type=range] { width: 110px; vertical-align: middle; }
 .kbdbar #octLbl { font-family: var(--mono); color: var(--lcd); min-width: 2.5em; text-align: center; }
 .kbdbar .hint { margin-left: auto; }
+.kbdbar .sep { width: 1px; height: 18px; background: var(--line); }
+.kbdbar .chk { display: flex; align-items: center; gap: 4px; }
+.soundstate { font-family: var(--mono); }
 .kbd { position: relative; height: 58px; user-select: none; touch-action: none; }
 .key { position: absolute; top: 0; border: 1px solid #000; border-radius: 0 0 3px 3px; }
 .key.w { background: #e8e8e2; height: 58px; z-index: 1; }

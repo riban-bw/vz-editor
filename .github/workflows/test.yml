@@ -1,0 +1,45 @@
+# VZ Editor: the tests on every push and pull request.
+#
+#   the data layer   src/vz.js: memories byte for byte, every parameter, the dumps (test/editor_test.mjs)
+#   the sound        engine/vz_engine.wasm as committed, and the engine built again from engine/ with this runner's
+#                    clang: each plays, stays in range, and matches the same C built natively (test/engine_test.mjs)
+#   the page         VZ-1-editor.html is what build.py makes from src/ and engine/vz_engine.wasm (rebuild and commit
+#                    it after changing either)
+# The page is uploaded as an artifact of the run (Actions -> the run -> VZ-1-editor).
+name: test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: clang and wasm-ld
+        run: sudo apt-get install -y -qq clang lld >/dev/null
+
+      - name: Tests (the committed engine and page)
+        run: npm test
+
+      - name: The engine built from its sources
+        run: |
+          sh engine/build.sh "$RUNNER_TEMP/vz_engine.wasm"
+          node test/engine_test.mjs "$RUNNER_TEMP/vz_engine.wasm"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VZ-1-editor
+          path: VZ-1-editor.html
+          if-no-files-found: error

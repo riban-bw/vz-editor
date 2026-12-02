@@ -2,7 +2,8 @@
 
 A voice and operation editor for the **Casio VZ-1 / VZ-10M** in a single web page. It edits every MENU 1 (voice) and
 MENU 2 (operation) parameter, keeps a library of 64 voices and 64 operations, reads and writes `.syx` files, and
-talks to the synth over MIDI System Exclusive.
+talks to the synth over MIDI System Exclusive. It also has a VZ sound engine built in, so you can hear the voice you
+are editing with no synth connected.
 
 It works with:
 
@@ -34,6 +35,19 @@ Safari has no Web MIDI.
 
 The test keyboard at the bottom plays notes on the channel. Use the mouse, or the computer keys
 A W S E D F T G Y H U J K.
+
+## Built-in sound
+
+With **SOUND** on (beside the test keyboard), the page plays the voice being edited through the computer's speakers.
+It is the [FM-1 VZ-1 firmware](https://github.com/riban-bw/fm-1_vz-1)'s own sound engine, compiled to WebAssembly and
+running inside the page, so it sounds as the FM-1 does: 16 notes at 44.1 kHz. Every edit is heard at once, including
+on notes that are already sounding.
+
+* The test keyboard plays it, and so does a MIDI keyboard on **IN**: notes, the sustain pedal and pitch bend (±2
+  semitones).
+* **VOL** sets its volume. The sound starts on your first click or key press, because browsers only start audio then.
+* With a synth connected as well, the test keyboard plays both. Turn SOUND off to hear only the synth.
+* It plays the voice as NORMAL mode does. An operation's patches, splits and layers are heard only on the synth.
 
 ## Pages
 
@@ -83,40 +97,64 @@ settings between visits.
 * A Casio VZ-1 must be waiting in MENU 3-02 LOAD / MIDI before you send it a memory.
 * The order of the nine KEY ASSIGN options and the shapes of the velocity curves are estimates, the same ones the
   FM-1 firmware uses.
+* The built-in sound is the FM-1 firmware's emulation of the VZ-1, not a recording of one. Where Casio's design is not
+  documented, it uses the firmware's estimates.
 
 ## Develop
 
 ```
 src/index.html, style.css   the page
-src/app.js                  the editor: pages, graphs, files, MIDI, the test keyboard
+src/app.js                  the editor: pages, graphs, files, MIDI, the test keyboard, the built-in sound
 src/vz.js                   the data model and SysEx codec (no DOM)
 src/init.js                 the INIT voice and operation
-build.py                    src/ -> VZ-1-editor.html (inlines the style and scripts)
-test/editor_test.mjs        tests for vz.js under Node
+src/worklet.js              the AudioWorklet that runs the sound engine
+engine/vz_engine.h, vz_tables.h   the FM-1 VZ-1 firmware's sound engine (copied by update.sh; SOURCE says from where)
+engine/vz_wasm.c            the engine's WebAssembly interface: load a voice, notes, sustain, bend, render
+engine/vz_engine.wasm       the built engine (committed, so the page builds without a C compiler)
+engine/build.sh             vz_wasm.c -> vz_engine.wasm
+engine/update.sh            takes a newer engine from a fm-1_vz-1 checkout and rebuilds vz_engine.wasm
+engine/native.c             the same engine built natively, for the tests to compare against
+build.py                    src/ + engine/vz_engine.wasm -> VZ-1-editor.html (everything inline)
+test/editor_test.mjs        tests for vz.js
+test/engine_test.mjs        tests for vz_engine.wasm
 ```
 
 `vz.js` describes every parameter as `{label, min, max, get(bytes), set(bytes, x)}` on the VZ-1's 336-byte voice and
 100-byte operation, with the same encodings as the FM-1 firmware (its `docs/VZ1-DATA.md`).
 
-After changing anything in `src/`, rebuild the page and run the tests (Python 3 and Node 18 or newer):
+You need Python 3 and Node 18 or newer. Rebuilding the engine also needs clang with the wasm32 target and wasm-ld
+(on Debian or Ubuntu: `sudo apt install clang lld`); no Emscripten.
 
 ```sh
-python3 build.py      # -> VZ-1-editor.html: commit it with the sources
-npm test              # the tests, and a check that VZ-1-editor.html matches src/
+python3 build.py                       # src/ + engine -> VZ-1-editor.html: commit it with the sources
+npm test                               # the tests, and a check that VZ-1-editor.html is up to date
+sh engine/build.sh                     # engine/vz_wasm.c -> engine/vz_engine.wasm
+sh engine/update.sh ~/fm-1/vz-1        # a newer engine from the firmware, then python3 build.py && npm test
 ```
 
 The tests check that:
 
 * memories encode and decode byte for byte;
 * every value of every parameter reads back as set and moves nothing else;
-* single dumps have the VZ-1's framing and checksums.
+* single dumps have the VZ-1's framing and checksums;
+* the engine needs nothing from outside the page, plays, stays within full scale, and ends its notes after the release;
+  sustain, retriggering and the 16-note limit work;
+* with a C compiler present, the WebAssembly engine's output is bit for bit the same as the same C built natively.
 
-To also check real dumps, run `node test/editor_test.mjs <folder of .syx memories>`, for example the FM-1 firmware's
-`assets/banks`.
+To also check real dumps: `node test/editor_test.mjs <folder of .syx memories>` and
+`node test/engine_test.mjs - <folder>`, for example with the FM-1 firmware's `assets/banks`.
 
-While working on `src/`, `cd src && python3 -m http.server` serves the separate files. Browsers do not load separate
-module files from a page opened from disk, which is why the built page has everything inline.
+GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on every push and pull request. It also rebuilds the
+engine with the runner's clang and tests that build, and keeps the page as an artifact of the run.
+
+While working on `src/`, serve the repository and open the sources directly. Browsers only load separate module files
+from a server; the built page has everything inline, so it doesn't need one.
+
+```sh
+python3 -m http.server 8000            # then http://localhost:8000/src/
+```
 
 ## License
 
-GPL-3.0-only: see [LICENSE](LICENSE).
+GPL-3.0-only: see [LICENSE](LICENSE). The sound engine in `engine/` is from the FM-1 VZ-1 firmware, under the same
+license.

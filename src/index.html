@@ -38,6 +38,10 @@
     <span id="octLbl">C3</span>
     <button id="octUp" title="Octave up">OCT +</button>
     <label>VEL <input type="range" id="kvel" min="1" max="127" value="100"><output id="kvelOut">100</output></label>
+    <span class="sep"></span>
+    <label class="chk" title="Play the voice being edited on this computer, with the FM-1 VZ-1 firmware's sound engine built into the page. The test keyboard and notes from MIDI IN play it."><input type="checkbox" id="sound" checked> SOUND</label>
+    <label title="The built-in sound's volume">VOL <input type="range" id="vol" min="0" max="100" value="70"></label>
+    <span id="soundState" class="soundstate"></span>
     <span class="hint">Computer keys: A W S E D F T G Y H U J K</span>
   </div>
   <div id="kbd" class="kbd"></div>

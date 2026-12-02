@@ -1,11 +1,12 @@
 {
   "name": "vz-editor",
   "private": true,
-  "description": "A Casio VZ-1 / VZ-10M voice and operation editor in one web page, over Web MIDI SysEx",
+  "description": "A Casio VZ-1 / VZ-10M voice and operation editor in one web page, over Web MIDI SysEx, with the FM-1 VZ-1 firmware's sound engine built in",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "build": "python3 build.py",
-    "test": "node test/editor_test.mjs && python3 build.py build-check.html && cmp build-check.html VZ-1-editor.html && rm build-check.html"
+    "build:engine": "sh engine/build.sh",
+    "test": "node test/editor_test.mjs && node test/engine_test.mjs && python3 build.py build-check.html >/dev/null && cmp build-check.html VZ-1-editor.html && rm build-check.html"
   }
 }

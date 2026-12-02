@@ -7,7 +7,7 @@ const V = vz.voice, O = vz.op;
 const S = {                                    // the editor's state
     voice: vz.initVoice(), op: vz.initOp(), bank: vz.newBank(), bankName: "(INIT)",
     tab: "voice", mod: 0, step: { 8: 0 }, libSel: { kind: "voice", i: 0 },
-    access: null, out: null, inp: null, ch: 0, area: 0x40, auto: true,
+    access: null, out: null, inp: null, ch: 0, area: 0x40, auto: true, sound: true, vol: 70,
     hist: [], fut: [], lastPush: 0, refresh: [],
 };
 const MIDI_GAP_MS = 120;                       // live sending: at most one dump per this (a voice is 680 bytes)
@@ -45,7 +45,7 @@ function change(kind, fn, rebuild) {
     sendLive(kind);
     persist();
 }
-function refreshAll() { for (const f of S.refresh) f(); updateActions(); }
+function refreshAll() { for (const f of S.refresh) f(); updateActions(); soundVoice(); }
 function undo(redo) {
     const from = redo ? S.fut : S.hist, to = redo ? S.hist : S.fut;
     if (!from.length) return;
@@ -562,9 +562,15 @@ function sendBank(what) {
     status("Sent " + n + " (" + msgs.reduce((a, m) => a + m.length, 0) + " bytes).");
 }
 function onMidi(e) {
-    const d = e.data;
+    const d = e.data, st = d[0] & 0xf0;
     blink("rx");
-    if (d[0] === 0xf0) takeSysex(d, "From the synth");
+    if (d[0] === 0xf0) { takeSysex(d, "From the synth"); return; }
+    if (!S.sound) return;                        // notes from a keyboard on MIDI IN play the built-in sound
+    if (st === 0x90 && d[2]) snd({ type: "on", note: d[1], vel: d[2] });
+    else if (st === 0x80 || st === 0x90) snd({ type: "off", note: d[1] });
+    else if (st === 0xb0 && d[1] === 64) snd({ type: "sustain", on: d[2] >= 64 });
+    else if (st === 0xb0 && (d[1] === 120 || d[1] === 123)) snd({ type: "alloff" });
+    else if (st === 0xe0) snd({ type: "bend", q12: Math.round(((d[2] << 7 | d[1]) - 8192) / 8192 * 2 * 4096) });   // ±2
 }
 function fillPorts() {
     const fill = (sel, ports, cur, key) => {
@@ -601,8 +607,19 @@ $("auto").addEventListener("change", (e) => { S.auto = e.target.checked; persist
 
 // ---- the test keyboard: notes to the synth on the channel ---------------------------------------------------------------
 const KB = { base: 48, down: new Map(), keys: {} };
-function noteOn(n) { if (KB.down.has(n)) return; KB.down.set(n, 1); S.out && send(Uint8Array.of(0x90 | S.ch, n, +$("kvel").value)); KB.keys[n]?.classList.add("down"); }
-function noteOff(n) { if (!KB.down.delete(n)) return; S.out && send(Uint8Array.of(0x80 | S.ch, n, 64)); KB.keys[n]?.classList.remove("down"); }
+function noteOn(n) {
+    if (KB.down.has(n)) return;
+    KB.down.set(n, 1);
+    S.out && send(Uint8Array.of(0x90 | S.ch, n, +$("kvel").value));
+    S.sound && snd({ type: "on", note: n, vel: +$("kvel").value });
+    KB.keys[n]?.classList.add("down");
+}
+function noteOff(n) {
+    if (!KB.down.delete(n)) return;
+    S.out && send(Uint8Array.of(0x80 | S.ch, n, 64));
+    S.sound && snd({ type: "off", note: n });
+    KB.keys[n]?.classList.remove("down");
+}
 function drawKeyboard() {
     const kb = $("kbd"), whites = [];
     kb.replaceChildren(); KB.keys = {};
@@ -638,6 +655,69 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keyup", (e) => { const i = QWERTY.indexOf(e.key.toLowerCase()); if (i >= 0) noteOff(KB.base + 12 + i); });
 
+// ---- the built-in sound: the firmware's engine as WebAssembly in an AudioWorklet (engine/, src/worklet.js) --------------
+// The page made by build.py carries both inline (globalThis.VZ_EMBED); src/index.html served as it is fetches them.
+const SND = { ctx: null, node: null, gain: null, ready: false, starting: null, queue: [], sent: null };
+globalThis.vzSound = SND;                        // (for the browser console and the tests)
+async function engineAssets() {
+    const E = globalThis.VZ_EMBED;
+    if (E) return { worklet: E.worklet, wasm: Uint8Array.from(atob(E.wasm), (c) => c.charCodeAt(0)).buffer };
+    const [w, b] = await Promise.all([fetch("worklet.js"), fetch("../engine/vz_engine.wasm")]);
+    if (!w.ok || !b.ok) throw new Error("worklet.js or engine/vz_engine.wasm not found");
+    return { worklet: await w.text(), wasm: await b.arrayBuffer() };
+}
+function soundStart() {                          // on the first click or key (browsers start audio only then)
+    if (SND.starting || !S.sound) return SND.starting;
+    SND.starting = (async () => {
+        try {
+            const a = await engineAssets();
+            SND.ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });   // the engine's rate
+            // (a data: URL: a page opened from disk has no origin, and Chrome then refuses a blob: worklet)
+            await SND.ctx.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent(a.worklet));
+            SND.node = new AudioWorkletNode(SND.ctx, "vz-engine", { numberOfInputs: 0, outputChannelCount: [2] });
+            SND.gain = SND.ctx.createGain();
+            const lim = SND.ctx.createDynamicsCompressor();                 // a limiter: loud chords do not clip
+            lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
+            SND.node.connect(SND.gain).connect(lim).connect(SND.ctx.destination);
+            setVolume();
+            await new Promise((ok) => { SND.node.port.onmessage = (m) => m.data.type === "ready" && ok(); SND.node.port.postMessage({ type: "init", wasm: a.wasm }, [a.wasm]); });
+            SND.ready = true;
+            SND.sent = null; soundVoice();
+            SND.queue.splice(0).forEach((m) => SND.node.port.postMessage(m));
+            soundState();
+        } catch (err) {
+            S.sound = false; $("sound").checked = false; soundState();
+            status("The built-in sound could not start: " + err.message, true);
+        }
+    })();
+    return SND.starting;
+}
+function snd(m) {                                // a message to the engine (queued while it starts)
+    if (!S.sound) return;
+    if (SND.ready) SND.node.port.postMessage(m);
+    else { if (m.type !== "voice") SND.queue.push(m); soundStart(); }
+}
+function soundVoice() {                          // the voice being edited, to the engine whenever it changes
+    if (!SND.ready || !S.sound) return;
+    if (SND.sent && SND.sent.every((x, i) => x === S.voice[i])) return;
+    SND.sent = S.voice.slice();
+    SND.node.port.postMessage({ type: "voice", data: SND.sent });
+}
+function setVolume() { if (SND.gain) SND.gain.gain.value = (S.vol / 100) ** 2 * 3; }
+function soundState() {
+    $("soundState").textContent = !S.sound ? "" : SND.ready ? "♪ " + SND.ctx.sampleRate / 1000 + " kHz" : "(starts on a click)";
+}
+$("sound").addEventListener("change", (e) => {
+    S.sound = e.target.checked;
+    if (!S.sound && SND.ready) SND.node.port.postMessage({ type: "alloff" });
+    if (S.sound) soundStart();
+    if (SND.ctx) (S.sound ? SND.ctx.resume() : SND.ctx.suspend()).catch(() => {});
+    soundState(); persist();
+});
+$("vol").addEventListener("input", (e) => { S.vol = +e.target.value; setVolume(); persist(); });
+document.addEventListener("pointerdown", () => soundStart(), { capture: true });
+document.addEventListener("keydown", () => soundStart(), { capture: true });
+
 // ---- kept in the browser between visits ---------------------------------------------------------------------------------
 const b64 = (a) => btoa(String.fromCharCode(...a));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -647,7 +727,7 @@ function persist() {
     persistTimer = setTimeout(() => {
         try {
             localStorage.setItem("vz1ed.state", JSON.stringify({
-                voice: b64(S.voice), op: b64(S.op), bankName: S.bankName, ch: S.ch, area: S.area, auto: S.auto,
+                voice: b64(S.voice), op: b64(S.op), bankName: S.bankName, ch: S.ch, area: S.area, auto: S.auto, sound: S.sound, vol: S.vol,
                 voices: S.bank.voices.map(b64), ops: S.bank.ops.map(b64) }));
         } catch { /* (full or not allowed: the editor still works) */ }
     }, 300);
@@ -661,12 +741,14 @@ function restore() {
         if (o.length === vz.OP_LEN) S.op = o;
         if (s.voices?.length === 64 && s.ops?.length === 64) { S.bank = { voices: s.voices.map(unb64), ops: s.ops.map(unb64) }; S.bankName = s.bankName || "(saved)"; }
         S.ch = s.ch | 0; S.area = s.area || 0x40; S.auto = s.auto !== false;
+        S.sound = s.sound !== false; S.vol = s.vol ?? 70;
     } catch { /* (an old or broken state: start fresh) */ }
 }
 
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { S.tab = b.dataset.tab; render(); }));
 restore();
 $("midiCh").value = S.ch; $("area").value = S.area; $("auto").checked = S.auto;
+$("sound").checked = S.sound; $("vol").value = S.vol; soundState();
 drawKeyboard();
 render();
 midiInit();
