@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VZ-1 Editor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">VZ-1</span><span class="sub">VOICE &amp; OPERATION EDITOR</span></div>
+  <div class="midi">
+    <label>OUT <select id="midiOut"></select></label>
+    <label>IN <select id="midiIn"></select></label>
+    <label title="The synth's MENU 3-03 RECEIVE channel">CH <select id="midiCh"></select></label>
+    <label title="Where a voice you send goes: the edit buffer of NORMAL, or a COMBINATION patch">TO <select id="area">
+      <option value="64">NORMAL</option><option value="65">COMBI 1</option><option value="66">COMBI 2</option>
+      <option value="67">COMBI 3</option><option value="68">COMBI 4</option></select></label>
+    <label class="chk" title="Send the voice or operation to the synth as you edit"><input type="checkbox" id="auto" checked> LIVE</label>
+    <span id="midiDot" class="dot" title="MIDI activity"></span>
+  </div>
+</header>
+
+<nav class="bar">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="voice" class="on">VOICE</button>
+    <button role="tab" data-tab="op">OPERATION</button>
+    <button role="tab" data-tab="lib">LIBRARY</button>
+  </div>
+  <div class="actions" id="actions"></div>
+</nav>
+
+<main id="view"></main>
+
+<footer class="bottom">
+  <div class="kbdbar">
+    <button id="octDn" title="Octave down">OCT −</button>
+    <span id="octLbl">C3</span>
+    <button id="octUp" title="Octave up">OCT +</button>
+    <label>VEL <input type="range" id="kvel" min="1" max="127" value="100"><output id="kvelOut">100</output></label>
+    <span class="hint">Computer keys: A W S E D F T G Y H U J K</span>
+  </div>
+  <div id="kbd" class="kbd"></div>
+  <div id="status" class="status">Ready.</div>
+</footer>
+<input type="file" id="file" accept=".syx,.SYX,application/octet-stream" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>
