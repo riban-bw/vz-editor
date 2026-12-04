@@ -162,7 +162,7 @@ table.ctlmap td input[type=number] { width: 3.8em; }
     <button id="octDn" title="Octave down">OCT −</button>
     <span id="octLbl">C3</span>
     <button id="octUp" title="Octave up">OCT +</button>
-    <label>VEL <input type="range" id="kvel" min="1" max="127" value="100"><output id="kvelOut">100</output></label>
+    <label title="Velocity of the computer keys. On the keyboard, where a key is pressed sets it: further down, louder. Drag down while holding a key for aftertouch.">VEL <input type="range" id="kvel" min="1" max="127" value="100"><output id="kvelOut">100</output></label>
     <span class="sep"></span>
     <label class="chk" title="Play the voice being edited on this computer, with the VZ-riban firmware's sound engine built into the page. The test keyboard and notes from MIDI IN play it."><input type="checkbox" id="sound" checked> SOUND</label>
     <label title="The built-in sound's volume">VOL <input type="range" id="vol" min="0" max="100" value="70"></label>
@@ -1032,12 +1032,17 @@ $("area").addEventListener("change", (e) => { S.area = +e.target.value; persist(
 $("auto").addEventListener("change", (e) => { S.auto = e.target.checked; persist(); });
 
 // ---- the test keyboard: notes to the synth on the channel ---------------------------------------------------------------
-const KB = { base: 48, down: new Map(), keys: {} };
-function noteOn(n) {
+// As many keys as fit at KB_WHITE_PX a white key (3 octaves at least), from KB.base. Where a key is pressed sets the
+// velocity (back soft, front loud, past a dead zone at each end); dragging toward the front while holding it sends
+// channel aftertouch (to the synth only: the built-in sound has none). The VEL slider is for the computer keys.
+const KB = { base: 48, down: new Map(), keys: {}, top: 84, at: 0 };
+const KB_WHITE_PX = 22, KB_DEAD = 0.12;                  // a white key's least width; dead zone, a fraction of the key
+const isBlack = (n) => [1, 3, 6, 8, 10].includes(n % 12);
+function noteOn(n, vel = +$("kvel").value) {
     if (KB.down.has(n)) return;
     KB.down.set(n, 1);
-    S.out && send(Uint8Array.of(0x90 | S.ch, n, +$("kvel").value));
-    S.sound && snd({ type: "on", note: n, vel: +$("kvel").value });
+    S.out && send(Uint8Array.of(0x90 | S.ch, n, vel));
+    S.sound && snd({ type: "on", note: n, vel });
     KB.keys[n]?.classList.add("down");
 }
 function noteOff(n) {
@@ -1046,26 +1051,49 @@ function noteOff(n) {
     S.sound && snd({ type: "off", note: n });
     KB.keys[n]?.classList.remove("down");
 }
+function aftertouch(v) {
+    if (v === KB.at) return;
+    KB.at = v;
+    S.out && send(Uint8Array.of(0xd0 | S.ch, v));
+}
 function drawKeyboard() {
-    const kb = $("kbd"), whites = [];
+    const kb = $("kbd"), whites = [], fit = Math.max(22, Math.floor(kb.clientWidth / KB_WHITE_PX));
+    for (let n = KB.base; n <= 127 && whites.length < fit; n++) if (!isBlack(n)) whites.push(n);
+    KB.top = whites[whites.length - 1];
     kb.replaceChildren(); KB.keys = {};
-    for (let n = KB.base; n <= KB.base + 36; n++) if (![1, 3, 6, 8, 10].includes(n % 12)) whites.push(n);
     const W = 100 / whites.length;
     whites.forEach((n, i) => { const k = h("div", { class: "key w", style: `left:${i * W}%;width:${W}%` }); k.dataset.n = n; kb.append(k); KB.keys[n] = k; });
-    for (let n = KB.base; n <= KB.base + 36; n++) if ([1, 3, 6, 8, 10].includes(n % 12)) {
+    for (let n = KB.base; n < KB.top; n++) if (isBlack(n)) {
         const i = whites.indexOf(n - 1), k = h("div", { class: "key b", style: `left:${(i + 0.68) * W}%;width:${W * 0.64}%` });
         k.dataset.n = n; kb.append(k); KB.keys[n] = k;
     }
+    for (const n of KB.down.keys()) KB.keys[n]?.classList.add("down");
     $("octLbl").textContent = vz.noteName(KB.base);
 }
-let kbPointer = null;
-$("kbd").addEventListener("pointerdown", (e) => { const n = +e.target.dataset.n; if (e.target.dataset.n) { kbPointer = n; noteOn(n); $("kbd").setPointerCapture(e.pointerId); } });
-$("kbd").addEventListener("pointermove", (e) => {
-    if (kbPointer === null) return;
-    const t = document.elementFromPoint(e.clientX, e.clientY), n = t?.dataset?.n ? +t.dataset.n : null;
-    if (n !== null && n !== kbPointer) { noteOff(kbPointer); kbPointer = n; noteOn(n); }
+let kbFit = 0;                                            // redraw when the width fits another white key, or one fewer
+new ResizeObserver(() => { const f = Math.floor($("kbd").clientWidth / KB_WHITE_PX); if (f !== kbFit) { kbFit = f; drawKeyboard(); } }).observe($("kbd"));
+const keyDepth = (el, y) => {                            // 0..1 down the key, past the dead zones
+    const r = el.getBoundingClientRect(), d = r.height * KB_DEAD;
+    return Math.min(1, Math.max(0, (y - r.top - d) / (r.height - 2 * d)));
+};
+const kb = { n: null, y0: 0, span: 1 };                  // the held key; where it was pressed; aftertouch's full travel
+function kbPress(el, y) {
+    const r = el.getBoundingClientRect();
+    kb.n = +el.dataset.n; kb.y0 = y; kb.span = r.height * (1 - 2 * KB_DEAD);
+    noteOn(kb.n, 1 + Math.round(keyDepth(el, y) * 126));
+}
+$("kbd").addEventListener("pointerdown", (e) => {
+    if (!e.target.dataset.n) return;
+    kbPress(e.target, e.clientY);
+    $("kbd").setPointerCapture(e.pointerId);
 });
-const kbUp = () => { if (kbPointer !== null) { noteOff(kbPointer); kbPointer = null; } };
+$("kbd").addEventListener("pointermove", (e) => {
+    if (kb.n === null) return;
+    const t = document.elementFromPoint(e.clientX, e.clientY), n = t?.dataset?.n ? +t.dataset.n : null;
+    if (n !== null && n !== kb.n) { noteOff(kb.n); aftertouch(0); kbPress(t, e.clientY); return; }
+    aftertouch(Math.min(127, Math.max(0, Math.round((e.clientY - kb.y0) / kb.span * 127))));
+});
+const kbUp = () => { if (kb.n !== null) { aftertouch(0); noteOff(kb.n); kb.n = null; } };
 $("kbd").addEventListener("pointerup", kbUp);
 $("kbd").addEventListener("pointercancel", kbUp);
 $("octDn").onclick = () => { if (KB.base > 12) { KB.base -= 12; drawKeyboard(); } };
