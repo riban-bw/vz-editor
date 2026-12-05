@@ -166,4 +166,4 @@ python3 -m http.server 8000            # then http://localhost:8000/src/
 GPL-3.0-only: see [LICENSE](LICENSE). The sound engine in `engine/` is from the VZ-riban firmware, under the same
 license.
 
-Casio and VZ-1 are registered trademarks of Casio Electronics Co Ltd.
+Casio, VZ-1, VZ-8 and VZ-10 are registered trademarks of Casio Electronics Co Ltd.
