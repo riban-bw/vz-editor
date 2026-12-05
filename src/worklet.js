@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The built-in sound: the VZ-riban firmware's engine (engine/vz_engine.wasm) in an AudioWorklet. app.js sends it the
-// module's bytes, then the voice being edited and the notes; it renders 128 frames at a time (the engine's 44.1 kHz:
-// app.js asks the AudioContext for that rate).
+// module's bytes, then the voice being edited, the operation's patch 1 sound data (its MENU 2 settings), the notes
+// and the controllers; it renders 128 frames at a time (the engine's 44.1 kHz: app.js asks the AudioContext for
+// that rate).
 class VZEngine extends AudioWorkletProcessor {
     constructor() {
         super();
@@ -16,10 +17,12 @@ class VZEngine extends AudioWorkletProcessor {
             if (!e) return;
             switch (m.type) {
             case "voice": new Uint8Array(e.memory.buffer, e.vzw_voice(), 336).set(m.data); e.vzw_load(); break;
+            case "fx": new Uint8Array(e.memory.buffer, e.vzw_fx(), 18).set(m.data); e.vzw_fx_load(); break;
+            case "at": e.vzw_aftertouch(m.value); break;
+            case "cc": e.vzw_cc(m.n, m.value); break;
             case "on": e.vzw_note_on(m.note, m.vel); break;
             case "off": e.vzw_note_off(m.note); break;
-            case "sustain": e.vzw_sustain(m.on ? 1 : 0); break;
-            case "bend": e.vzw_bend(m.q12 | 0); break;
+            case "bend": e.vzw_bend(m.value); break;
             case "alloff": e.vzw_all_off(); break;
             }
         };

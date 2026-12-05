@@ -31,7 +31,7 @@ function play(voice) {
     for (let b = 0; b < 400; b++) {
         if (b === 0) { e.vzw_note_on(60, 100); e.vzw_note_on(64, 80); e.vzw_note_on(67, 127); }
         if (b === 120) e.vzw_note_off(64);
-        if (b === 150) e.vzw_bend(4096);
+        if (b === 150) e.vzw_bend(12288);
         if (b === 200) { e.vzw_note_off(60); e.vzw_note_off(67); }
         e.vzw_render(128);
         all.set(new Float32Array(mem(), e.vzw_out(), 256), b * 256);
@@ -105,6 +105,46 @@ for (const [name, v] of voices) {
     ok(e.vzw_active() === 16, "16 notes at most");
     e.vzw_all_off();
     ok(e.vzw_active() === 0, "all notes off");
+}
+{                                                               // NORMAL mode's MENU 2: patch 1's sound data
+    const setup = (fx) => {
+        const { e, mem } = fresh();
+        new Uint8Array(mem(), e.vzw_voice(), 336).set(vz.initVoice());
+        e.vzw_load();
+        if (fx) { new Uint8Array(mem(), e.vzw_fx(), 18).set(fx); e.vzw_fx_load(); }
+        return { e, mem };
+    };
+    const crossings = (fx, ctl) => {                            // zero crossings of one held A4 over 100 blocks
+        const { e, mem } = setup(fx);
+        ctl(e);
+        e.vzw_note_on(69, 127);
+        let n = 0, last = 0;
+        for (let b = 0; b < 100; b++) {
+            e.vzw_render(128);
+            const f = new Float32Array(mem(), e.vzw_out(), 256);
+            for (let i = 0; i < 256; i += 2) { if (last <= 0 && f[i] > 0) n++; last = f[i]; }
+        }
+        return n;
+    };
+    const sd = (f) => { const x = vz.initOp().slice(28, 46); f(x); return x; };
+    const none = crossings(null, () => {});
+    const at = sd((x) => { x[4] = 0x80 | 99; x[5] = 0x04; });   // AFTER TOUCH: SENS +99, PITCH +
+    ok(crossings(null, (e) => e.vzw_aftertouch(127)) === none && crossings(at, (e) => e.vzw_aftertouch(0)) === none,
+        "aftertouch does nothing where MENU 2 sends it nowhere, or at 0");
+    ok(crossings(at, (e) => e.vzw_aftertouch(127)) > none * 1.5, "aftertouch with PITCH + raises the pitch");
+    const w1 = sd((x) => { x[6] = 0x80 | 99; x[7] = 0x08; });   // WHEEL 1: SENS +99, PITCH -
+    ok(crossings(w1, (e) => e.vzw_cc(1, 127)) < none * 0.7, "the mod wheel (CC 1) with PITCH - lowers it");
+    const r12 = sd((x) => { x[3] = 0x80 | 12; });               // BEND RANGE 12
+    ok(Math.abs(crossings(r12, (e) => e.vzw_bend(16383)) - 2 * none) <= 2, "full bend at range 12: an octave up");
+    ok(Math.abs(crossings(null, (e) => e.vzw_bend(16383)) - none * 2 ** (2 / 12)) <= 2, "the default range: 2 semitones");
+
+    let { e } = setup(sd((x) => { x[1] |= 0x08; }));            // SOLO
+    e.vzw_note_on(60, 100); e.vzw_note_on(64, 100);
+    ok(e.vzw_active() === 1, "SOLO: one note");
+    ({ e } = setup(sd((x) => { x[1] &= ~0x10; })));             // SUSTAIN PEDAL off
+    e.vzw_cc(64, 127); e.vzw_note_on(60, 100); e.vzw_note_off(60);
+    for (let b = 0; b < 300; b++) e.vzw_render(128);
+    ok(e.vzw_active() === 0, "SUSTAIN PEDAL DIS: the pedal holds nothing");
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(checks + " checks, " + fails + " failed");

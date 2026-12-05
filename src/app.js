@@ -373,7 +373,8 @@ function opPage() {
             h("tr", {}, h("th", {}), vz.CTL_NAMES.map((n) => h("th", {}, n.replace("AFTER TOUCH", "A.TOUCH")))),
             h("tr", {}, h("th", { class: "r" }, "SENS"), [0, 1, 2, 3].map((c) => h("td", {}, num(k, O.ctlSens(p, c))))),
             vz.CTL_DEST.map((d, j) => h("tr", {}, h("th", { class: "r" }, d), [0, 1, 2, 3].map((c) => h("td", {}, check(k, O.ctlDest(p, c, j)))))));
-        return card(["PATCH " + (p + 1), h("span", { class: "tools" }, copy)], "",
+        const own = p === 0 ? h("span", { style: "color:var(--dim);font-weight:normal", title: "The built-in sound plays as the VZ-1 plays NORMAL mode, with these settings: portamento, solo, pitch bend, the controllers, level, sustain pedal and vibrato / tremolo inverse" }, " · built-in sound") : "";
+        return card(["PATCH " + (p + 1), own, h("span", { class: "tools" }, copy)], "",
             ctl(k, O.voiceBank(p)), ctl(k, O.voiceNum(p)), vname,
             ctl(k, O.level(p), { label: "LEVEL (2-07)" }), ctl(k, O.note(p), { label: "NOTE (2-08)" }), ctl(k, O.fine(p)),
             h("h3", {}, "PORTAMENTO / SOLO (2-01)"), ctl(k, O.portaMode(p), { label: "MODE" }), ctl(k, O.portaTime(p), { label: "TIME" }), ctl(k, O.solo(p)),
@@ -568,9 +569,10 @@ function onMidi(e) {
     if (!S.sound) return;                        // notes from a keyboard on MIDI IN play the built-in sound
     if (st === 0x90 && d[2]) snd({ type: "on", note: d[1], vel: d[2] });
     else if (st === 0x80 || st === 0x90) snd({ type: "off", note: d[1] });
-    else if (st === 0xb0 && d[1] === 64) snd({ type: "sustain", on: d[2] >= 64 });
     else if (st === 0xb0 && (d[1] === 120 || d[1] === 123)) snd({ type: "alloff" });
-    else if (st === 0xe0) snd({ type: "bend", q12: Math.round(((d[2] << 7 | d[1]) - 8192) / 8192 * 2 * 4096) });   // ±2
+    else if (st === 0xb0) snd({ type: "cc", n: d[1], value: d[2] });     // the engine takes the ones the VZ does
+    else if (st === 0xd0) snd({ type: "at", value: d[1] });
+    else if (st === 0xe0) snd({ type: "bend", value: d[2] << 7 | d[1] });   // MENU 2-02's range
 }
 function fillPorts() {
     const fill = (sel, ports, cur, key) => {
@@ -608,7 +610,7 @@ $("auto").addEventListener("change", (e) => { S.auto = e.target.checked; persist
 // ---- the test keyboard: notes to the synth on the channel ---------------------------------------------------------------
 // As many keys as fit at KB_WHITE_PX a white key (3 octaves at least), from KB.base. Where a key is pressed sets the
 // velocity (back soft, front loud, past a dead zone at each end); dragging toward the front while holding it sends
-// channel aftertouch (to the synth only: the built-in sound has none). The VEL slider is for the computer keys.
+// channel aftertouch. The VEL slider is for the computer keys.
 const KB = { base: 48, down: new Map(), keys: {}, top: 84, at: 0 };
 const KB_WHITE_PX = 22, KB_DEAD = 0.12;                  // a white key's least width; dead zone, a fraction of the key
 const isBlack = (n) => [1, 3, 6, 8, 10].includes(n % 12);
@@ -629,6 +631,7 @@ function aftertouch(v) {
     if (v === KB.at) return;
     KB.at = v;
     S.out && send(Uint8Array.of(0xd0 | S.ch, v));
+    S.sound && snd({ type: "at", value: v });
 }
 function drawKeyboard() {
     const kb = $("kbd"), whites = [], fit = Math.max(22, Math.floor(kb.clientWidth / KB_WHITE_PX));
@@ -685,7 +688,7 @@ document.addEventListener("keyup", (e) => { const i = QWERTY.indexOf(e.key.toLow
 
 // ---- the built-in sound: the firmware's engine as WebAssembly in an AudioWorklet (engine/, src/worklet.js) --------------
 // The page made by build.py carries both inline (globalThis.VZ_EMBED); src/index.html served as it is fetches them.
-const SND = { ctx: null, node: null, gain: null, ready: false, starting: null, queue: [], sent: null };
+const SND = { ctx: null, node: null, gain: null, ready: false, starting: null, queue: [], sent: null, sentFx: null };
 globalThis.vzSound = SND;                        // (for the browser console and the tests)
 async function engineAssets() {
     const E = globalThis.VZ_EMBED;
@@ -719,7 +722,7 @@ function soundStart() {                          // on the first click or key (b
             setVolume();
             await new Promise((ok) => { SND.node.port.onmessage = (m) => m.data.type === "ready" && ok(); SND.node.port.postMessage({ type: "init", wasm: a.wasm }, [a.wasm]); });
             SND.ready = true;
-            SND.sent = null; soundVoice();
+            SND.sent = SND.sentFx = null; soundVoice();
             SND.queue.splice(0).forEach((m) => SND.node.port.postMessage(m));
             soundState();
         } catch (err) {
@@ -733,13 +736,23 @@ function soundStart() {                          // on the first click or key (b
 function snd(m) {                                // a message to the engine (queued while it starts)
     if (!S.sound) return;
     if (SND.ready) SND.node.port.postMessage(m);
-    else { if (m.type !== "voice") SND.queue.push(m); soundStart(); }
+    else { if (m.type !== "voice" && m.type !== "fx") SND.queue.push(m); soundStart(); }
 }
-function soundVoice() {                          // the voice being edited, to the engine whenever it changes
+// The voice being edited, and the operation's patch 1 sound data (its MENU 2: portamento, solo, bend range, what the
+// controllers do, level, sustain pedal, vibrato / tremolo inverse; the firmware plays NORMAL mode with such a block),
+// to the engine whenever they change.
+const SD1 = [28, 46];                            // patch 1's 18 bytes in an operation
+function soundVoice() {
     if (!SND.ready || !S.sound) return;
-    if (SND.sent && SND.sent.every((x, i) => x === S.voice[i])) return;
-    SND.sent = S.voice.slice();
-    SND.node.port.postMessage({ type: "voice", data: SND.sent });
+    const fx = S.op.slice(...SD1);
+    if (!SND.sent || SND.sent.some((x, i) => x !== S.voice[i])) {
+        SND.sent = S.voice.slice();
+        SND.node.port.postMessage({ type: "voice", data: SND.sent });
+    }
+    if (!SND.sentFx || SND.sentFx.some((x, i) => x !== fx[i])) {
+        SND.sentFx = fx;
+        SND.node.port.postMessage({ type: "fx", data: fx });
+    }
 }
 function setVolume() { if (SND.gain) SND.gain.gain.value = (S.vol / 100) ** 2 * 3; }
 function soundState() {
