@@ -176,6 +176,33 @@ for (const [name, v] of voices) {
     peak(400);
     ok(e.vzw_active() === 0, "  the end set to 0: decays and ends");
 }
+{                                                               // the playheads: where each note is in each envelope
+    const { e, mem } = fresh();
+    const v = vz.initVoice().slice();                           // M1: a slow step 1 to 99, step 2 to 50 held, step 3 to 0
+    for (let s = 0; s < 8; s++) v[30 + 18 * s] &= 0x7F;
+    v[21] = 40; v[30] = 127; v[21 + 18] = 110; v[30 + 18] = 0x80 | 90; v[21 + 36] = 30; v[30 + 36] = 0;
+    v[165] = (v[165] & 0x0F) | 2 << 4;
+    new Uint8Array(mem(), e.vzw_voice(), 336).set(v); e.vzw_load();
+    const pos = () => Array.from(new Uint16Array(mem(), e.vzw_env_pos(), 9 * 16));
+    const f = (x) => ({ phase: x >> 10 & 3, step: x >> 7 & 7, k: x & 127 });
+    const run = (blocks) => { for (let b = 0; b < blocks; b++) e.vzw_render(128); };
+    ok(pos().every((x) => x === 0), "playheads: none with no notes");
+    e.vzw_note_on(60, 100); run(20);
+    const p1 = pos(), a = f(p1[0]);
+    ok(a.phase === 0 && a.step === 0 && a.k > 0 && a.k < 127, "  a note: M1 in step 1 (" + JSON.stringify(a) + ")");
+    ok(p1.slice(16, 128).every((x) => x === 0), "  M2..M8 (off): none");
+    ok(p1[128] !== 0, "  the DCO's envelope: there (" + p1[128] + ")");
+    e.vzw_note_on(64, 100); run(5);
+    const p2 = pos(), b = f(p2[1]);
+    ok(p2[1] && b.step === 0 && (f(p2[0]).step > 0 || f(p2[0]).k > b.k), "  a second note, in voice 2, behind the first");
+    run(1000);
+    ok(f(pos()[0]).phase === 1 && f(pos()[0]).step === 1 && f(pos()[1]).phase === 1, "  both held at the sustain, step 2");
+    e.vzw_note_off(60); run(10);
+    const r = f(pos()[0]);
+    ok(r.phase === 0 && r.step === 2 && f(pos()[1]).phase === 1, "  the first released: in step 3, the second held (" + JSON.stringify(r) + ")");
+    e.vzw_all_off();
+    ok(pos().every((x) => x === 0), "  all off: none");
+}
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(checks + " checks, " + fails + " failed");
 process.exit(fails ? 1 : 0);

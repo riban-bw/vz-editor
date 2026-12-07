@@ -2,11 +2,14 @@
 // The built-in sound: the VZ-riban firmware's engine (engine/vz_engine.wasm) in an AudioWorklet. app.js sends it the
 // module's bytes, then the voice being edited, the operation's patch 1 sound data (its MENU 2 settings), the notes
 // and the controllers; it renders 128 frames at a time (the engine's 44.1 kHz: app.js asks the AudioContext for
-// that rate).
+// that rate). It sends back where each note is in each envelope (the graphs' playheads), 30 times a second while
+// that changes, nothing while it does not.
 class VZEngine extends AudioWorkletProcessor {
     constructor() {
         super();
         this.e = null;
+        this.posIn = 0;                         // frames since the playheads were last looked at
+        this.pos = new Uint16Array(9 * 16);     // as last sent
         this.port.onmessage = ({ data: m }) => {
             if (m.type === "init") {
                 this.e = new WebAssembly.Instance(new WebAssembly.Module(m.wasm), {}).exports;
@@ -35,6 +38,16 @@ class VZEngine extends AudioWorkletProcessor {
             this.e.vzw_render(k);
             const f = new Float32Array(this.e.memory.buffer, this.e.vzw_out(), 2 * k);
             for (let i = 0; i < k; i++) { L[at + i] = f[2 * i]; R[at + i] = f[2 * i + 1]; }
+        }
+        if ((this.posIn += n) >= 1470) {        // 30 times a second (44.1 kHz)
+            this.posIn = 0;
+            const p = new Uint16Array(this.e.memory.buffer, this.e.vzw_env_pos(), 9 * 16);
+            let same = true;
+            for (let i = 0; i < p.length; i++) if (p[i] !== this.pos[i]) { same = false; break; }
+            if (!same) {
+                this.pos.set(p);
+                this.port.postMessage({ type: "pos", data: this.pos.slice() });
+            }
         }
         return true;
     }

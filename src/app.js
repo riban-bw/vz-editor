@@ -9,6 +9,7 @@ const S = {                                    // the editor's state
     tab: "voice", mod: 0, step: { 8: 0 }, libSel: { kind: "voice", i: 0 },
     access: null, out: null, inp: null, ch: 0, area: 0x40, auto: true, sound: true, vol: 70,
     hist: [], fut: [], lastPush: 0, refresh: [],
+    envPos: null, posDraw: [], posFrame: 0,     // the playheads: where each note is in each envelope (the built-in sound)
 };
 const MIDI_GAP_MS = 120;                       // live sending: at most one dump per this (a voice is 680 bytes)
 
@@ -158,6 +159,29 @@ function envGraph(e) {
         }
         const last = pts[pts.length - 1];
         g.fillStyle = C.txt; g.textAlign = "left"; g.fillText("END", Math.min(last.x + 6, cv.w - 24), last.y + 4);
+        drawPos(g, pts, ss);
+    };
+    // the playheads: a dot where each note sounding is (S.envPos, vz_engine.h vz_env_pos: 0 none; else bits 10-11
+    // the phase, 0 a step, 1 sustained, 2 held at the end, 3 the release's fade; 7-9 the step; 0-6 how far, 0..127,
+    // by level: on the step's line). A little translucent: notes on the same spot show brighter.
+    const drawPos = (g, pts, ss) => {
+        const P = S.envPos;
+        if (!P) return;
+        const at = [];
+        let hold = null;
+        for (const p of pts) { if (p.s >= 0) at[p.s] = p; else if (p.s === -2) hold = p; }
+        g.fillStyle = "rgba(255, 170, 40, 0.75)";
+        for (let n = 0; n < 16; n++) {
+            const f = P[e * 16 + n];
+            if (!f) continue;
+            const phase = f >> 10 & 3, s = f >> 7 & 7, k = (f & 127) / 127, b = at[s];
+            if (!b) continue;                   // (past END: the voice changed and the note has not caught up)
+            const a = s === 0 ? pts[0] : hold && s === ss + 1 ? hold : at[s - 1];
+            let x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
+            if (phase === 1 && s === ss && hold) { x = (b.x + hold.x) / 2; y = b.y; }   // sustained: in the hold
+            else if (phase === 3) { x = b.x; y = b.y + (yOf(0) - b.y) * k; }            // the fade: down from the end
+            g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill();
+        }
     };
     dragger(cv, (m) => {
         let best = null, bd = 14;
@@ -172,7 +196,7 @@ function envGraph(e) {
         refreshAll(); sendLive("voice"); persist();
     });
     cv.c.addEventListener("pointerup", () => { S.lastPush = 0; });
-    cv.draw = draw; onRefresh(draw);
+    cv.draw = draw; onRefresh(draw); S.posDraw.push(draw);
     return cv.c;
 }
 function envTable(e) {                           // RATE, LEVEL, SUSTAIN, END, VEL RATE for the 8 steps
@@ -454,7 +478,7 @@ function libStore(kind, i) {
 
 // ---- the page --------------------------------------------------------------------------------------------------------------
 function render() {
-    S.refresh = [];
+    S.refresh = []; S.posDraw = [];
     const view = $("view");
     view.replaceChildren(...(S.tab === "voice" ? voicePage() : S.tab === "op" ? opPage() : libPage()).flat(Infinity));
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
@@ -653,24 +677,36 @@ const keyDepth = (el, y) => {                            // 0..1 down the key, p
     const r = el.getBoundingClientRect(), d = r.height * KB_DEAD;
     return Math.min(1, Math.max(0, (y - r.top - d) / (r.height - 2 * d)));
 };
-const kb = { n: null, y0: 0, span: 1 };                  // the held key; where it was pressed; aftertouch's full travel
-function kbPress(el, y) {
-    const r = el.getBoundingClientRect();
-    kb.n = +el.dataset.n; kb.y0 = y; kb.span = r.height * (1 - 2 * KB_DEAD);
-    noteOn(kb.n, 1 + Math.round(keyDepth(el, y) * 126));
+// The held keys, one per pointer (a mouse, each finger): its note, where it was pressed, aftertouch's full travel. A
+// note ends when the last pointer on its key lets go. Aftertouch is the channel's: the deepest press of those held.
+const kb = new Map();
+function kbPress(id, el, y) {
+    const r = el.getBoundingClientRect(), n = +el.dataset.n;
+    kb.set(id, { n, y0: y, span: r.height * (1 - 2 * KB_DEAD), at: 0 });
+    noteOn(n, 1 + Math.round(keyDepth(el, y) * 126));
 }
+function kbRelease(id) {                                 // the pointer's key: its note ends unless another holds it
+    const p = kb.get(id);
+    if (!p) return;
+    kb.delete(id);
+    if (![...kb.values()].some((q) => q.n === p.n)) noteOff(p.n);
+}
+const kbAftertouch = () => aftertouch(Math.max(0, ...[...kb.values()].map((q) => q.at)));
 $("kbd").addEventListener("pointerdown", (e) => {
     if (!e.target.dataset.n) return;
-    kbPress(e.target, e.clientY);
+    kbRelease(e.pointerId);
+    kbPress(e.pointerId, e.target, e.clientY);
     $("kbd").setPointerCapture(e.pointerId);
 });
 $("kbd").addEventListener("pointermove", (e) => {
-    if (kb.n === null) return;
+    const p = kb.get(e.pointerId);
+    if (!p) return;
     const t = document.elementFromPoint(e.clientX, e.clientY), n = t?.dataset?.n ? +t.dataset.n : null;
-    if (n !== null && n !== kb.n) { noteOff(kb.n); aftertouch(0); kbPress(t, e.clientY); return; }
-    aftertouch(Math.min(127, Math.max(0, Math.round((e.clientY - kb.y0) / kb.span * 127))));
+    if (n !== null && n !== p.n) { kbRelease(e.pointerId); kbPress(e.pointerId, t, e.clientY); kbAftertouch(); return; }
+    p.at = Math.min(127, Math.max(0, Math.round((e.clientY - p.y0) / p.span * 127)));
+    kbAftertouch();
 });
-const kbUp = () => { if (kb.n !== null) { aftertouch(0); noteOff(kb.n); kb.n = null; } };
+const kbUp = (e) => { if (kb.has(e.pointerId)) { kbRelease(e.pointerId); kbAftertouch(); } };
 $("kbd").addEventListener("pointerup", kbUp);
 $("kbd").addEventListener("pointercancel", kbUp);
 $("octDn").onclick = () => { if (KB.base > 12) { KB.base -= 12; drawKeyboard(); } };
@@ -721,6 +757,7 @@ function soundStart() {                          // on the first click or key (b
             SND.node.connect(SND.gain).connect(lim).connect(SND.ctx.destination);
             setVolume();
             await new Promise((ok) => { SND.node.port.onmessage = (m) => m.data.type === "ready" && ok(); SND.node.port.postMessage({ type: "init", wasm: a.wasm }, [a.wasm]); });
+            SND.node.port.onmessage = (m) => { if (m.data.type === "pos") showPos(m.data.data); };
             SND.ready = true;
             SND.sent = SND.sentFx = null; soundVoice();
             SND.queue.splice(0).forEach((m) => SND.node.port.postMessage(m));
@@ -732,6 +769,10 @@ function soundStart() {                          // on the first click or key (b
         }
     })();
     return SND.starting;
+}
+function showPos(p) {                           // new playheads: the envelope graphs drawn again, at the next frame
+    S.envPos = p;
+    if (!S.posFrame) S.posFrame = requestAnimationFrame(() => { S.posFrame = 0; S.posDraw.forEach((f) => f()); });
 }
 function snd(m) {                                // a message to the engine (queued while it starts)
     if (!S.sound) return;
@@ -761,6 +802,7 @@ function soundState() {
 $("sound").addEventListener("change", (e) => {
     S.sound = e.target.checked;
     if (!S.sound && SND.ready) SND.node.port.postMessage({ type: "alloff" });
+    if (!S.sound) showPos(null);                 // (the engine stops: no playheads)
     if (S.sound) soundStart();
     if (SND.ctx) (S.sound ? SND.ctx.resume() : SND.ctx.suspend()).catch(() => {});
     soundState(); persist();

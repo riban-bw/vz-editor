@@ -4,7 +4,8 @@
  * as the firmware plays NORMAL mode (its voice stealing and its soft limiter). No C library: built by build.sh.
  *
  * JavaScript (src/worklet.js): write 336 bytes at vzw_voice() and call vzw_load(); vzw_note_on / vzw_note_off;
- * vzw_render(n) (n a multiple of 16, at most VZW_MAX) leaves n frames, L R L R, as floats at vzw_out().
+ * vzw_render(n) (n a multiple of 16, at most VZW_MAX) leaves n frames, L R L R, as floats at vzw_out();
+ * vzw_env_pos() where each note is in each envelope (the graphs' playheads).
  * What NORMAL mode takes from MENU 2, as the firmware does it (firmware/src/vz1.c: part_update, start_voice,
  * note_off): write a patch's 18 bytes of sound data at vzw_fx() and call vzw_fx_load(). PORTAMENTO and SOLO (2-01),
  * PITCH BEND range and release (2-02), the controllers (2-03..06), LEVEL (2-07), SUSTAIN PEDAL (2-10), VIBRATO and
@@ -183,6 +184,24 @@ EXPORT(vzw_all_off) void vzw_all_off(void)
     for (i = 0; i < VZ_NVOICE; i++) vz_voice_kill(&vz_voice[i]);
     vz_part[0].notes = 0;
     sustain = 0; nstack = 0;
+}
+
+/* where each note is in each envelope, for the graphs' playheads: 9 envelopes (M1..M8's DCA, then the DCO) of 16
+ * voices each, [e * 16 + voice], as vz_engine.h vz_env_pos says (0: no note there, or the module off) */
+static uint16_t envpos[9u * VZ_NVOICE];
+EXPORT(vzw_env_pos) uint16_t *vzw_env_pos(void)
+{
+    uint32_t i, m;
+    for (i = 0; i < 9u * VZ_NVOICE; i++) envpos[i] = 0;
+    if (!loaded) return envpos;
+    for (i = 0; i < VZ_NVOICE; i++) {
+        const vz_voice_t *v = &vz_voice[i];
+        if (!v->active) continue;
+        for (m = 0; m < 8u; m++)
+            if (patch.m[m].on) envpos[m * VZ_NVOICE + i] = (uint16_t)vz_env_pos(&v->env[m], &patch.m[m].env, 1);
+        envpos[8u * VZ_NVOICE + i] = (uint16_t)vz_env_pos(&v->penv, &patch.penv, 0);
+    }
+    return envpos;
 }
 
 EXPORT(vzw_active) uint32_t vzw_active(void)

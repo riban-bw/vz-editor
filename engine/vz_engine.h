@@ -298,6 +298,40 @@ static void vz_patch_changed(uint32_t part)
     if (part < VZ_NPART) vz_part[part].gen++;
 }
 
+/* ---- where a note is in an envelope, for a display's playhead (not used by the sound): 12 bits. 0: the envelope
+ * is off; else the phase (bits 10-11: 0 a step, 1 sustained, 2 held at the end, 3 the release's fade after the end,
+ * from the end step's level), the step (7-9) and how far through it (0-6: 0..127; a note at the very start of
+ * step 1 says 1, so that it is not 0). How far is by level, not time: the point on the step's drawn line that has
+ * the level now (a release that starts mid-step shows where its level meets the line). The LV2 plugin's GUIs and
+ * VZ Editor draw it. */
+static uint32_t vz_env_pos(const vz_env_t *e, const vz_envdata_t *d, int dca)
+{
+    uint32_t phase = 0, step = e->step;
+    int64_t from, to, frac = 127;
+#define VZ_LV(s) (dca ? (int64_t)d->lvl[s] << 16 : ((int64_t)d->lvl[s] - 64) << 16)
+    switch (e->state) {
+    case ENV_OFF: return 0;
+    case ENV_SUS: phase = 1; break;
+    case ENV_HOLD: phase = 2; break;
+    default:
+        if (e->state == ENV_FADE) {             /* env_release's fade: from the end step down to 0 */
+            phase = 3;
+            step = (uint32_t)d->end;
+            from = VZ_LV(step); to = 0;
+        } else {
+            from = step ? VZ_LV(step - 1u) : 0; to = e->tgt;
+        }
+        if (to != from) {
+            frac = ((int64_t)e->lvl - from) * 127 / (to - from);
+            frac = frac < 0 ? 0 : frac > 127 ? 127 : frac;
+        }
+        break;
+    }
+#undef VZ_LV
+    if (!phase && !step && !frac) frac = 1;
+    return phase << 10 | (step & 7u) << 7 | (uint32_t)frac;
+}
+
 /* ---- note on / off (main loop; the ISR skips a voice while it is set up: active is written last) */
 static void vz_note_on(vz_voice_t *v, uint32_t part, uint32_t note, uint32_t vel, int32_t from_pitch)
 {
