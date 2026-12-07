@@ -1,5 +1,6 @@
 {
   "name": "vz-editor",
+  "version": "0.1.0",
   "private": true,
   "description": "A Casio VZ-1 / VZ-10M voice and operation editor in one web page, over Web MIDI SysEx, with the VZ-riban firmware's sound engine built in",
   "license": "GPL-3.0-only",

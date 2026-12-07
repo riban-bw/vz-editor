@@ -24,6 +24,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--acc); margin: 0; }
 .brand { display: flex; align-items: baseline; gap: 10px; }
 .logo { font: 700 22px/1 var(--mono); letter-spacing: 2px; color: var(--acc); }
 .sub { color: var(--dim); font-size: 11px; letter-spacing: 2px; }
+.ver { color: var(--dim); font: 11px var(--mono); cursor: help; }
 .midi { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--dim); font-size: 11px; }
 .midi select { max-width: 190px; color: var(--txt); }
 .chk { display: flex; align-items: center; gap: 4px; }

@@ -849,3 +849,20 @@ $("sound").checked = S.sound; $("vol").value = S.vol; soundState();
 drawKeyboard();
 render();
 midiInit();
+
+// ---- the editor's version (package.json) in the header; its tooltip says where the sound engine came from (engine/SOURCE)
+// The page made by build.py carries both (globalThis.VZ_EMBED); src/index.html served as it is fetches them.
+(async () => {
+    const E = globalThis.VZ_EMBED;
+    let version = E?.version, engine = E?.engine;
+    if (!version) {
+        try {
+            version = (await (await fetch("../package.json")).json()).version;
+            engine = await (await fetch("../engine/SOURCE")).text();
+        } catch { return; }
+    }
+    const commit = /commit ([0-9a-f]{7})/.exec(engine || "")?.[1], local = /local changes/.test(engine || "");
+    $("ver").textContent = "v" + version;
+    $("ver").title = "VZ-1 Editor " + version + "\nSound engine: VZ-riban firmware" +
+        (commit ? ", commit " + commit + (local ? " with local changes" : "") : "");
+})();

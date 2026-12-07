@@ -132,6 +132,9 @@ test/engine_test.mjs        tests for vz_engine.wasm
 You need Python 3 and Node 18 or newer. Rebuilding the engine also needs clang with the wasm32 target and wasm-ld
 (on Debian or Ubuntu: `sudo apt install clang lld`); no Emscripten.
 
+The editor's version is `version` in `package.json` (MAJOR.MINOR.PATCH); the page shows it beside its title, and its
+tooltip names the VZ-riban commit the sound engine came from. Change it there, then `python3 build.py`.
+
 ```sh
 python3 build.py                       # src/ + engine -> VZ-1-editor.html: commit it with the sources
 npm test                               # the tests, and a check that VZ-1-editor.html is up to date
