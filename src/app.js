@@ -96,7 +96,8 @@ function check(kind, p) {
 }
 
 // ---- graphs -------------------------------------------------------------------------------------------------------------
-const C = { lcd: "#b7c45f", dim: "#4f5a2a", grid: "#2c3420", acc: "#ffaa28", txt: "#8b9299" };
+const C = { lcd: "#b7c45f", dim: "#4f5a2a", grid: "#2c3420", acc: "#ffaa28", txt: "#8b9299",
+    pos: "rgba(255, 69, 200, 0.75)" };   // pos: the playheads (magenta: no other mark is), a little translucent
 function canvas(w, h2, cls = "graph") {        // w: the width until the page lays it out; then the element's own
     const c = h("canvas", { class: cls, style: `height:${h2}px` });
     const cv = { c, g: c.getContext("2d"), w, h: h2, draw: null };
@@ -170,7 +171,7 @@ function envGraph(e) {
         const at = [];
         let hold = null;
         for (const p of pts) { if (p.s >= 0) at[p.s] = p; else if (p.s === -2) hold = p; }
-        g.fillStyle = "rgba(255, 170, 40, 0.75)";
+        g.fillStyle = C.pos;
         for (let n = 0; n < 16; n++) {
             const f = P[e * 16 + n];
             if (!f) continue;

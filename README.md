@@ -50,7 +50,7 @@ on notes that are already sounding.
 
 * The test keyboard plays it, and so does a MIDI keyboard on **IN**: notes, the sustain pedal and pitch bend (±2
   semitones).
-* The envelope graphs show where each sounding note is: a dot on the line that moves through the steps, waits in
+* The envelope graphs show where each sounding note is: a magenta dot on the line that moves through the steps, waits in
   the sustain and follows the release.
 * **VOL** sets its volume. The sound starts on your first click or key press, because browsers only start audio then.
 * With a synth connected as well, the test keyboard plays both. Turn SOUND off to hear only the synth.
