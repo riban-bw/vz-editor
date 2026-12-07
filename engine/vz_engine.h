@@ -152,7 +152,7 @@ static int32_t vz_kf(const uint8_t *key, const uint8_t *val, uint32_t note)
 }
 
 /* ---- the running state of one note */
-enum { ENV_OFF, ENV_RUN, ENV_SUS, ENV_HOLD };
+enum { ENV_OFF, ENV_RUN, ENV_SUS, ENV_HOLD, ENV_FADE };   /* FADE: a release's fade to 0 past the steps */
 typedef struct {
     int32_t lvl, tgt;                           /* Q16 level units */
     uint32_t inc;
@@ -176,6 +176,7 @@ typedef struct {
     uint8_t vrate;
     uint8_t note, key, vel, part, gate, held, active, release_bend;
     uint32_t age;
+    uint32_t gen;                               /* the part's patch generation its envelopes follow */
 } vz_voice_t;
 
 /* what a part (NORMAL: the one; COMBINATION: patch 1..4; MULTI CHANNEL: areas 1..8) plays through, block by block.
@@ -192,6 +193,7 @@ typedef struct {
     uint8_t vib_inv, trem_inv, bend_release;
     uint32_t vib_ph, trem_ph, vib_wait, trem_wait;   /* the LFOs when not MULTI: shared by the part's notes */
     uint8_t notes;                              /* notes sounding (for the shared LFO's delay) */
+    uint32_t gen;                               /* the patch's generation: vz_patch_changed() counts it up */
 } vz_part_t;
 
 static vz_voice_t vz_voice[VZ_NVOICE];
@@ -254,7 +256,7 @@ static int32_t vz_step_rate(const vz_voice_t *v, const vz_envdata_t *d, uint32_t
 
 static void env_tick(vz_voice_t *v, vz_env_t *e, const vz_envdata_t *d, int dca)
 {
-    if (e->state != ENV_RUN) return;
+    if (e->state != ENV_RUN && e->state != ENV_FADE) return;
     if (e->lvl < e->tgt) { e->lvl += (int32_t)e->inc; if (e->lvl < e->tgt) return; }
     else if (e->lvl > e->tgt) { e->lvl -= (int32_t)e->inc; if (e->lvl > e->tgt) return; }
     e->lvl = e->tgt;
@@ -268,10 +270,32 @@ static void env_release(vz_voice_t *v, vz_env_t *e, const vz_envdata_t *d, int d
     if (e->state == ENV_OFF) return;
     if (d->sus >= 0 && (int32_t)e->step <= d->sus) {
         if (d->sus < d->end) env_go(e, d, (uint32_t)d->sus + 1u, vz_step_rate(v, d, (uint32_t)d->sus + 1u), dca);
-        else { e->tgt = 0; e->inc = VZ_RATE[100]; e->state = ENV_RUN; e->step = 7; }   /* (SS at the end: a short fade) */
+        else { e->tgt = 0; e->inc = VZ_RATE[100]; e->state = ENV_FADE; e->step = 7; }   /* (SS at the end: a short fade) */
     } else if (e->state == ENV_HOLD && dca && e->lvl > 0) {
-        e->tgt = 0; e->inc = VZ_RATE[100]; e->state = ENV_RUN; e->step = 7;          /* no SS: held level fades */
+        e->tgt = 0; e->inc = VZ_RATE[100]; e->state = ENV_FADE; e->step = 7;          /* no SS: held level fades */
     }
+}
+
+/* the patch changed under a sounding note: its envelope goes on from where it is to the new shape's. The step it is
+ * on (the end step, if the end is now before it) is aimed again at its new level and rate; from there it goes on as
+ * the new shape says: held at the sustain (with the key down), on to the next step, or held at the (new) end. So an
+ * envelope held at a level the shape no longer has moves to the new one (an end now at 0 decays to 0). Unchanged, it
+ * is where it was: the step's level is reached at once and the state is as before. A release's fade, and a released
+ * note already silent at its end, are left to end. */
+static void env_retarget(vz_voice_t *v, vz_env_t *e, const vz_envdata_t *d, int dca)
+{
+    uint32_t step = e->step;
+    if (e->state == ENV_OFF || e->state == ENV_FADE) return;
+    if (e->state == ENV_HOLD && !v->gate && e->lvl == 0) return;
+    if (step > (uint32_t)d->end) step = (uint32_t)d->end;
+    env_go(e, d, step, vz_step_rate(v, d, step), dca);
+}
+
+/* a part's patch was decoded again (an edit, a COMPARE, a new voice): its sounding notes' envelopes follow it, each
+ * at its next block (main loop: only the count changes here; the ISR does the rest) */
+static void vz_patch_changed(uint32_t part)
+{
+    if (part < VZ_NPART) vz_part[part].gen++;
 }
 
 /* ---- note on / off (main loop; the ISR skips a voice while it is set up: active is written last) */
@@ -287,6 +311,7 @@ static void vz_note_on(vz_voice_t *v, uint32_t part, uint32_t note, uint32_t vel
     v->gate = 1;
     v->held = 1;
     v->age = ++vz_age;
+    v->gen = vz_part[part].gen;
     v->pitch_to = ((int32_t)note - 69) * 4096;
     v->pitch = from_pitch == (int32_t)0x80000000 ? v->pitch_to : from_pitch;
     v->lvl_q15 = 32767;
@@ -380,6 +405,12 @@ static int vz_voice_block(vz_voice_t *v)
         int32_t d = v->pitch_to - v->pitch, s = v->porta_step ? v->porta_step : (int32_t)pt->porta_q12;
         if (!s || (d <= s && d >= -s)) v->pitch = v->pitch_to;
         else v->pitch += d > 0 ? s : -s;
+    }
+    if (v->gen != pt->gen) {                    /* the patch changed: the envelopes follow it (env_retarget) */
+        v->gen = pt->gen;
+        env_retarget(v, &v->penv, &p->penv, 0);
+        for (m = 0; m < 8u; m++)
+            if (p->m[m].on) env_retarget(v, &v->env[m], &p->m[m].env, 1);
     }
     env_tick(v, &v->penv, &p->penv, 0);
     pitch = v->pitch + p->octave * 49152 + pt->pitch_q12 + pt->mod_pitch_q12 + vz_master_q12;

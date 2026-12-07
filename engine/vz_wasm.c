@@ -40,6 +40,7 @@ EXPORT(vzw_load) void vzw_load(void)            /* the voice at vzw_voice(): sou
 {
     vz_decode(&patch, voice);
     vz_part[0].patch = &patch;
+    vz_patch_changed(0);                        /* (their envelopes follow it: vz_engine.h env_retarget) */
     part_update();
     loaded = 1;
 }

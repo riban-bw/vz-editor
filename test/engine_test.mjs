@@ -146,6 +146,36 @@ for (const [name, v] of voices) {
     for (let b = 0; b < 300; b++) e.vzw_render(128);
     ok(e.vzw_active() === 0, "SUSTAIN PEDAL DIS: the pedal holds nothing");
 }
+{                                                               // an edit under a sounding note: the envelope follows it
+    const { e, mem } = fresh();
+    const v = vz.initVoice().slice();                           // M1: one step to 99, no sustain, the end there
+    for (let s = 0; s < 8; s++) v[30 + 18 * s] &= 0x7F;
+    v[165] &= 0x0F; v[21] = 90; v[30] = 127;
+    const load = () => { new Uint8Array(mem(), e.vzw_voice(), 336).set(v); e.vzw_load(); };
+    const peak = (blocks) => {                                  // the loudest sample of the last 20 of these blocks
+        let p = 0;
+        for (let b = 0; b < blocks; b++) {
+            e.vzw_render(128);
+            if (b >= blocks - 20) for (const x of new Float32Array(mem(), e.vzw_out(), 256)) p = Math.max(p, Math.abs(x));
+        }
+        return p;
+    };
+    load();
+    e.vzw_note_on(69, 127);
+    const held = peak(200);
+    ok(held > 0.05, "end at 99, key held: held there (" + held.toFixed(3) + ")");
+    v[30] = 0; load();                                          // the end set to 0
+    ok(peak(400) === 0 && e.vzw_active() === 1, "  the end set to 0: decays to 0, the key still held");
+    v[30] = 127; load();
+    ok(peak(400) > 0.05, "  and back to 99: up again");
+    v[21] = 50; load();                                         // a slow step: released before the end, held for ever
+    e.vzw_note_off(69); peak(50);
+    e.vzw_note_on(72, 127); peak(10); e.vzw_note_off(72);
+    ok(peak(1000) > 0.05 && e.vzw_active() === 1, "  released mid-step, end at 99: still sounding 3 s on");
+    v[21] = 90; v[30] = 0; load();
+    peak(400);
+    ok(e.vzw_active() === 0, "  the end set to 0: decays and ends");
+}
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(checks + " checks, " + fails + " failed");
 process.exit(fails ? 1 : 0);
