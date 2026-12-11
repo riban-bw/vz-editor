@@ -172,3 +172,7 @@ GPL-3.0-only: see [LICENSE](LICENSE). The sound engine in `engine/` is from the 
 license.
 
 Casio, VZ-1, VZ-8 and VZ-10 are registered trademarks of Casio Electronics Co Ltd.
+
+## Gratitude
+
+If you find this app useful, feel free to make a gesture of your appreciation by [buying me a coffee](https://buymeacoffee.com/riban).
